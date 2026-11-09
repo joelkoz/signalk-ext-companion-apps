@@ -5,7 +5,8 @@
   "main": "plugin/index.js",
   "keywords": [
     "signalk-node-server-plugin",
-    "signalk-category-chart-plotters"
+    "signalk-category-chart-plotters",
+    "signalk-category-plotter-extensions"
   ],
   "files": [
     "plugin",
@@ -49,7 +50,8 @@
     "appstore": {
       "displayName": "Freeboard Companion Apps",
       "categories": [
-        "chart-plotters"
+        "chart-plotters",
+        "plotter-extensions"
       ],
       "author": "Joel Kozikowski",
       "description": "Show webapps in floating windows over the chart or in the side panel of a plotterExtensions-capable chartplotter"
