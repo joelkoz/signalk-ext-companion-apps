@@ -39,7 +39,7 @@ per-app toolbar buttons (§2.1). Values are normative; `version` comes from
   apiVersion: '1',
   requires: ['windows', 'panels.iframe', 'buttons', 'background.iframe',
              'events.publish'],
-  optional: ['panels.state'],   // §2.2
+  optional: ['panels.state', 'state.storage'],   // §2.2, §2.3
   buttons: [{
     id: 'companion-apps',
     title: 'Companion Apps',
@@ -119,6 +119,26 @@ still `visible` and keeps its app loaded.
 The drawer header always shows the panel's manifest title, "Companion Apps": the
 API has no way for a panel to change it.
 
+### 2.3 Device storage (`state.storage`, optional)
+
+The `state.storage` capability (spec section *State storage*) lets a
+`state.*` call choose its store: `'user'` (the default) follows the signed-in
+user to every device and can be preset from the server's defaults; `'device'`
+stays in this browser. Every `state.*` call of the window manager passes
+`{ scope: 'extension', storage: 'device' }`, because `openApps` (§3) and
+`titleBars` (§4.10) are per device.
+
+The plugin lists the capability as **optional**:
+
+- with it, the values stay on the device. Freeboard-SK 3.5.0 has the
+  capability, but this plugin did not yet ask for the device store, so the
+  values went to the user's store. On a device whose store lacks `openApps` or
+  `titleBars`, startup copies that key once from the user's store into the
+  device store. A key the device already has, even `{}`, is never replaced,
+  and the user's copy is left in place for the user's other devices;
+- without it, the host ignores `storage` and keeps the values in its only
+  store, which in Freeboard-SK before 3.5 was per device. Nothing is copied.
+
 ## 3. Data model
 
 An **app entry** (per boat, stored on the server):
@@ -152,7 +172,8 @@ back.
 
 The list holds at most 50 entries.
 
-**Per-device state** (extension-scope `state.*`, key `openApps`): an object
+**Per-device state** (extension-scope `state.*` in the device store, §2.3,
+key `openApps`): an object
 `{ [entryId]: true }` of the window entries whose windows were on screen on
 this device. Only `startup: 'remember'` reads it. It is never sent to the
 server.
@@ -371,7 +392,7 @@ gets to a kiosk view.
 
 - **Per device, not per boat.** A helm tablet wants bare windows; the laptop
   at the chart table wants title bars to drag. The choice lives in
-  extension-scope state as `titleBars` (`{ [entryId]: 'autoHide' }`; absent
+  extension-scope state, device store (§2.3), as `titleBars` (`{ [entryId]: 'autoHide' }`; absent
   means `fixed`), next to `openApps`, never in the server list. Changing it
   needs no edit rights, like opening and closing apps. An embedded
   chartplotter (§4.2) applies it and writes it too: unlike `openApps`, it is
@@ -826,6 +847,12 @@ Window entries are not in the cycle: they are not shown in the side panel.
     side-panel and malformed requests refused; a failed reopen replies with
     the error; deleted entries' choices dropped; an embedded chartplotter
     applies and stores it;
+  - device storage (§2.3): every `state.*` call names `storage: 'device'`;
+    a device without `openApps` / `titleBars` copies the missing keys once
+    from the user store and applies them at startup, leaving the user store
+    as it was; a key the device holds (even `{}`) is never replaced; a
+    failed copy still applies the values and tries again next start;
+    without `state.storage` nothing is read from or copied to another store;
   - showing a hidden window reopens it only on `windows.unknownId`;
   - `hello` is answered only after startup has loaded the list;
   - uninstalled webapp → `error`, no `openWindow` / no side-panel show.

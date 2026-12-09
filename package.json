@@ -38,7 +38,7 @@
   "devDependencies": {
     "@material-design-icons/svg": "^0.14.15",
     "esbuild": "^0.28.0",
-    "signalk-plotterext-bus": "^0.18.0"
+    "signalk-plotterext-bus": "^0.29.0"
   },
   "signalk-plugin-enabled-by-default": true,
   "signalk": {
