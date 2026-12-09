@@ -122,9 +122,10 @@ server; the manual test plan is in `REQUIREMENTS.md`.
   version and breaks on the next.
 - **The app list is per boat, "Remember last" and the title bar are per
   device.** The list lives in the server JSON file; which windows were open
-  and which hide their title bar live in extension-scope `state.*`
-  (host-persisted, per device; REQUIREMENTS.md §4.10). Never put device-local facts in the
-  server file or the list in `state.*`.
+  and which hide their title bar live in extension-scope `state.*` with
+  `storage: 'device'` (REQUIREMENTS.md §2.3, §4.10). Without `storage` the host
+  keeps a value with the user's settings, and it follows them to every device.
+  Never put device-local facts in the server file or the list in `state.*`.
 - **The launcher's window button shows what is on screen.** Its label (Open /
   Close / Hide / Show) follows the window's title bar and the host:
   `window.closed` (any reason) and `window.state` with `visible: false` both

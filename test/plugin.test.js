@@ -77,7 +77,7 @@ test('fixed manifest (§2)', async () => {
   const m = (await provider.methods.listResources({}))['signalk-ext-companion-apps']
   assert.strictEqual(m.apiVersion, '1')
   assert.deepStrictEqual(m.requires, ['windows', 'panels.iframe', 'buttons', 'background.iframe', 'events.publish'])
-  assert.deepStrictEqual(m.optional, ['panels.state'])
+  assert.deepStrictEqual(m.optional, ['panels.state', 'state.storage'])
   assert.deepStrictEqual(
     m.panels.map((p) => [p.id, p.lifecycle]),
     [

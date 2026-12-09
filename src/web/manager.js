@@ -16,6 +16,13 @@ const TITLE_BARS = ['fixed', 'autoHide']
 const RETRY_START_MS = 5000
 const RETRY_MAX_MS = 5 * 60 * 1000
 
+// "Remember last" and the title bars are per device (§3, §4.10): keep them in
+// the host's device store (capability `state.storage`). A host without the
+// capability ignores `storage` and keeps them in its only store.
+const DEVICE_STATE = { scope: 'extension', storage: 'device' }
+const USER_STATE = { scope: 'extension', storage: 'user' }
+const DEVICE_KEYS = ['openApps', 'titleBars']
+
 export const MESSAGES = {
   notInstalled: 'not installed',
   limit: 'window limit reached',
@@ -173,7 +180,7 @@ export function createManager({ client, api, hostName = null, embedded = false, 
     if (sameJson(next, s.openApps)) return
     s.openApps = next
     try {
-      await client.state.set({ openApps: next }, 'extension')
+      await client.state.set({ openApps: next }, DEVICE_STATE)
     } catch {
       // best effort: only "Remember last" depends on it
     }
@@ -191,7 +198,7 @@ export function createManager({ client, api, hostName = null, embedded = false, 
   async function storeTitleBar(entryId, mode) {
     let base
     try {
-      base = plainObject((await client.state.get(['titleBars'], 'extension')).titleBars)
+      base = plainObject((await client.state.get(['titleBars'], DEVICE_STATE)).titleBars)
     } catch {
       return false
     }
@@ -199,12 +206,42 @@ export function createManager({ client, api, hostName = null, embedded = false, 
     for (const [id, m] of Object.entries(base)) if (m === 'autoHide' && id !== entryId) next[id] = m
     if (mode === 'autoHide') next[entryId] = mode
     try {
-      await client.state.set({ titleBars: next }, 'extension')
+      await client.state.set({ titleBars: next }, DEVICE_STATE)
     } catch {
       return false
     }
     s.titleBars = next
     return true
+  }
+
+  // Read this device's state. With Freeboard-SK 3.5.0 these keys went to the
+  // user's store, one shared copy for all the user's devices. Nothing writes
+  // them there any more, so a value still in the user's store is that
+  // leftover: the device takes each key it does not hold yet, then clears the
+  // leftovers (null). The first device to start with this version keeps the
+  // old choices; the user's other and future devices start without them
+  // instead of inheriting them for good. A key the device already holds, even
+  // an empty one, is never replaced. The clear runs only after the device
+  // write succeeded, and a failed one is retried on the next start.
+  async function loadDeviceState() {
+    const values = await client.state.get(DEVICE_KEYS, DEVICE_STATE)
+    if (!client.hasCapability('state.storage')) return values
+    try {
+      const old = await client.state.get(DEVICE_KEYS, USER_STATE)
+      const left = DEVICE_KEYS.filter((k) => old[k] != null)
+      if (left.length === 0) return values
+      const copy = {}
+      for (const k of left) if (!(k in values)) copy[k] = plainObject(old[k])
+      if (Object.keys(copy).length > 0) {
+        Object.assign(values, copy)
+        await client.state.set(copy, DEVICE_STATE)
+      }
+      await client.state.set(Object.fromEntries(left.map((k) => [k, null])), USER_STATE)
+    } catch {
+      // best effort: whatever is left in the user's store is tried again on
+      // the next start
+    }
+    return values
   }
 
   const changed = () => {
@@ -647,7 +684,7 @@ export function createManager({ client, api, hostName = null, embedded = false, 
     await client.subscribe(WINDOW_EVENTS, onWindowEvent)
     return serial(async () => {
       try {
-        const values = await client.state.get(['openApps', 'titleBars'], 'extension')
+        const values = await loadDeviceState()
         s.openApps = plainObject(values.openApps)
         s.titleBars = plainObject(values.titleBars)
       } catch {

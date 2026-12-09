@@ -39,7 +39,7 @@ per-app toolbar buttons (§2.1). Values are normative; `version` comes from
   apiVersion: '1',
   requires: ['windows', 'panels.iframe', 'buttons', 'background.iframe',
              'events.publish'],
-  optional: ['panels.state'],   // §2.2
+  optional: ['panels.state', 'state.storage'],   // §2.2, §2.3
   buttons: [{
     id: 'companion-apps',
     title: 'Companion Apps',
@@ -119,6 +119,33 @@ still `visible` and keeps its app loaded.
 The drawer header always shows the panel's manifest title, "Companion Apps": the
 API has no way for a panel to change it.
 
+### 2.3 Device storage (`state.storage`, optional)
+
+The `state.storage` capability (spec section *State storage*) lets a
+`state.*` call choose its store: `'user'` (the default) follows the signed-in
+user to every device and can be preset from the server's defaults; `'device'`
+stays in this browser. Every `state.*` call of the window manager passes
+`{ scope: 'extension', storage: 'device' }`, because `openApps` (§3) and
+`titleBars` (§4.10) are per device.
+
+The plugin lists the capability as **optional**:
+
+- with it, the values stay on the device. Freeboard-SK 3.5.0 has the
+  capability, but this plugin did not yet ask for the device store, so the
+  values went to the user's store as one copy shared by all the user's
+  devices. Nothing writes these keys to the user's store any more, so a
+  non-`null` value there is that leftover. At startup the window manager
+  **moves** the leftovers: it writes each one the device store lacks to the
+  device store, then sets every leftover user key to `null`. The first device
+  to start with this version keeps the old choices; the user's other devices,
+  and any later one, start without them instead of inheriting one device's
+  choices for good. A key the device already has, even `{}`, is never
+  replaced. The user keys are cleared only after the device write succeeded;
+  anything still left (a failed device write or a failed clear) is tried
+  again on the next start;
+- without it, the host ignores `storage` and keeps the values in its only
+  store, which in Freeboard-SK before 3.5 was per device. Nothing is copied.
+
 ## 3. Data model
 
 An **app entry** (per boat, stored on the server):
@@ -152,7 +179,8 @@ back.
 
 The list holds at most 50 entries.
 
-**Per-device state** (extension-scope `state.*`, key `openApps`): an object
+**Per-device state** (extension-scope `state.*` in the device store, §2.3,
+key `openApps`): an object
 `{ [entryId]: true }` of the window entries whose windows were on screen on
 this device. Only `startup: 'remember'` reads it. It is never sent to the
 server.
@@ -371,8 +399,9 @@ gets to a kiosk view.
 
 - **Per device, not per boat.** A helm tablet wants bare windows; the laptop
   at the chart table wants title bars to drag. The choice lives in
-  extension-scope state as `titleBars` (`{ [entryId]: 'autoHide' }`; absent
-  means `fixed`), next to `openApps`, never in the server list. Changing it
+  extension-scope state, device store (§2.3), as `titleBars`
+  (`{ [entryId]: 'autoHide' }`; absent means `fixed`), next to `openApps`,
+  never in the server list. Changing it
   needs no edit rights, like opening and closing apps. An embedded
   chartplotter (§4.2) applies it and writes it too: unlike `openApps`, it is
   only ever written by an explicit user action.
@@ -826,6 +855,16 @@ Window entries are not in the cycle: they are not shown in the side panel.
     side-panel and malformed requests refused; a failed reopen replies with
     the error; deleted entries' choices dropped; an embedded chartplotter
     applies and stores it;
+  - device storage (§2.3): every `state.*` call names `storage: 'device'`;
+    leftover `openApps` / `titleBars` in the user store are moved: each key
+    the device lacks is written to the device store and applied at startup,
+    then every leftover user key is set to `null`; a device starting after
+    that copies nothing; a key the device holds (even `{}`) is never
+    replaced, though its leftover is still cleared; a failed device write
+    still applies the values, keeps the user copy and tries again next
+    start; a failed clear is retried next start without touching the device
+    copy;
+    without `state.storage` nothing is read from or copied to another store;
   - showing a hidden window reopens it only on `windows.unknownId`;
   - `hello` is answered only after startup has loaded the list;
   - uninstalled webapp → `error`, no `openWindow` / no side-panel show.

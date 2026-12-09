@@ -18,14 +18,22 @@ const entry = (id, extra = {}) => ({
 })
 const panelEntry = (id, extra = {}) => entry(id, { showIn: 'panel', ...extra })
 
-function fakeClient({ openApps = {}, titleBars, limit = Infinity } = {}) {
+// `stateValues` is the device store; `userValues` the user's store. Without
+// `state.storage` (storageCap: false) the host ignores `storage` and keeps
+// everything in one store, modelled as `stateValues`. `openApps: null` starts
+// with no openApps key on the device.
+function fakeClient({ openApps = {}, titleBars, userState = {}, storageCap = true, limit = Infinity } = {}) {
   let n = 0
+  const storeOf = (opts) => (storageCap && opts?.storage !== 'device' ? c.userValues : c.stateValues)
   const c = {
     log: [],
     published: [],
     subs: [],
     windows: new Map(),
-    stateValues: { openApps, ...(titleBars ? { titleBars } : {}) },
+    stateValues: { ...(openApps ? { openApps } : {}), ...(titleBars ? { titleBars } : {}) },
+    userValues: { ...userState },
+    stateCalls: [],
+    hasCapability: (cap) => cap === 'state.storage' && storageCap,
     async publish(topic, params, scope) {
       c.published.push({ topic, params, scope })
     },
@@ -76,13 +84,19 @@ function fakeClient({ openApps = {}, titleBars, limit = Infinity } = {}) {
     },
     openWins: new Map(),
     state: {
-      async get() {
+      async get(keys, opts) {
+        c.stateCalls.push(['get', keys, opts])
         if (c.failGet) throw new Error('state read failed')
-        return { ...c.stateValues }
+        const store = storeOf(opts)
+        const out = {}
+        for (const k of keys ?? Object.keys(store)) if (k in store) out[k] = store[k]
+        return out
       },
-      async set(v) {
+      async set(v, opts) {
+        c.stateCalls.push(['set', Object.keys(v), opts])
         if (c.failSet) throw new Error('state write failed')
-        Object.assign(c.stateValues, v)
+        if (c.failUserSet && opts?.storage === 'user') throw new Error('user state write failed')
+        Object.assign(storeOf(opts), v)
       }
     },
     // deliver a bus message to the manager's subscription
@@ -687,4 +701,102 @@ test('title bar: no second window when the old one does not close', async () => 
   assert.strictEqual(client.ops('open').at(-1).titleBar, 'autoHide')
   assert.strictEqual(stateOf(client, 'b'), 'open')
   assert.strictEqual(client.replies().at(-1).ok, true)
+})
+
+// ---- per-device state store (issue #4) ----------------------------------
+
+test('openApps and titleBars are read and written in the device store', async () => {
+  const { m, client } = await setup({ apps: [entry('a'), entry('b')], titleBars: {} })
+  await send(m, client, T.setOpen, { entryId: 'a', open: true })
+  await send(m, client, T.setTitleBar, { entryId: 'b', titleBar: 'autoHide' })
+  const sets = client.stateCalls.filter(([op]) => op === 'set').map(([, keys]) => keys)
+  assert.deepStrictEqual(sets, [['openApps'], ['titleBars']])
+  const userCalls = client.stateCalls.filter(([, , opts]) => opts.storage === 'user')
+  assert.deepStrictEqual(userCalls.map(([op]) => op), ['get'], 'only the startup look for leftovers')
+  for (const [, , opts] of client.stateCalls.filter(([, , o]) => o.storage !== 'user')) {
+    assert.deepStrictEqual(opts, { scope: 'extension', storage: 'device' })
+  }
+  assert.deepStrictEqual(client.stateValues.openApps, { a: true })
+  assert.deepStrictEqual(client.stateValues.titleBars, { b: 'autoHide' })
+  assert.deepStrictEqual(client.userValues, {}, 'nothing reaches the user store')
+})
+
+test('the first device to start moves the user-store values to itself', async () => {
+  const userState = { openApps: { b: true }, titleBars: { b: 'autoHide' } }
+  const apps = [entry('a', { startup: 'remember' }), entry('b', { startup: 'remember' })]
+  const { client } = await setup({ apps, openApps: null, userState })
+  const opened = client.ops('open')
+  assert.deepStrictEqual(opened.map((p) => p.restoreKey), ['b'])
+  assert.strictEqual(opened[0].titleBar, 'autoHide')
+  assert.deepStrictEqual(client.stateValues.openApps, { b: true })
+  assert.deepStrictEqual(client.stateValues.titleBars, { b: 'autoHide' })
+  assert.deepStrictEqual(client.userValues, { openApps: null, titleBars: null }, 'the user copy is cleared')
+
+  // A next start has nothing left to move and writes nothing.
+  client.stateCalls.length = 0
+  const again = createManager({ client, api: fakeApi({ apps }), setTimer: () => {} })
+  await again.start()
+  assert.ok(!client.stateCalls.some(([op]) => op === 'set'))
+})
+
+test('a device starting after the move inherits nothing', async () => {
+  const apps = [entry('a', { startup: 'remember' })]
+  const { client } = await setup({ apps, openApps: null, userState: { openApps: null, titleBars: null } })
+  assert.deepStrictEqual(client.ops('open'), [])
+  assert.strictEqual(client.lastSnapshot().status.a.titleBar ?? 'fixed', 'fixed')
+  assert.ok(!client.stateCalls.some(([op]) => op === 'set'), 'nothing is copied or cleared')
+  assert.deepStrictEqual(client.stateValues, {})
+})
+
+test('a key the device already holds is never replaced from the user store', async () => {
+  const apps = [entry('a', { startup: 'remember' })]
+  const { client } = await setup({ apps, openApps: {}, userState: { openApps: { a: true }, titleBars: { a: 'autoHide' } } })
+  assert.deepStrictEqual(client.ops('open'), [], 'device openApps {} wins over the user store')
+  assert.deepStrictEqual(client.stateValues.titleBars, { a: 'autoHide' }, 'only the missing key is copied')
+  assert.deepStrictEqual(client.userValues, { openApps: null, titleBars: null }, 'every leftover is cleared')
+  const deviceSets = client.stateCalls.filter(([op, , opts]) => op === 'set' && opts.storage === 'device')
+  assert.deepStrictEqual(deviceSets.map(([, keys]) => keys), [['titleBars']])
+})
+
+test('a failed clear of the user store is retried on the next start', async () => {
+  const apps = [entry('a', { startup: 'remember' })]
+  const client = fakeClient({ openApps: null, userState: { openApps: { a: true } } })
+  client.failUserSet = true
+  await createManager({ client, api: fakeApi({ apps }), setTimer: () => {} }).start()
+  assert.deepStrictEqual(client.stateValues.openApps, { a: true }, 'the device has its copy')
+  assert.deepStrictEqual(client.userValues, { openApps: { a: true } }, 'the clear failed')
+
+  client.failUserSet = false
+  client.stateCalls.length = 0
+  await createManager({ client, api: fakeApi({ apps }), setTimer: () => {} }).start()
+  assert.deepStrictEqual(client.userValues, { openApps: null }, 'the next start clears it')
+  const deviceSets = client.stateCalls.filter(([op, , opts]) => op === 'set' && opts.storage === 'device')
+  assert.deepStrictEqual(deviceSets, [], 'the device copy is not replaced')
+})
+
+test('a failed copy still starts with the user values and retries next start', async () => {
+  const apps = [entry('a', { startup: 'remember' })]
+  const client = fakeClient({ openApps: null, userState: { openApps: { a: true } } })
+  client.failSet = true
+  const m = createManager({ client, api: fakeApi({ apps }), setTimer: () => {} })
+  await m.start()
+  assert.strictEqual(client.ops('open').length, 1)
+  assert.strictEqual(client.stateValues.openApps, undefined)
+  assert.deepStrictEqual(client.userValues, { openApps: { a: true } }, 'the user copy stays until the device has it')
+
+  client.failSet = false
+  client.stateCalls.length = 0
+  await createManager({ client, api: fakeApi({ apps }), setTimer: () => {} }).start()
+  assert.ok(client.stateCalls.some(([op, , opts]) => op === 'get' && opts.storage === 'user'), 'the copy is tried again')
+  assert.deepStrictEqual(client.stateValues.openApps, { a: true })
+  assert.deepStrictEqual(client.userValues, { openApps: null })
+})
+
+test('a host without state.storage keeps one store and copies nothing', async () => {
+  const apps = [entry('a', { startup: 'remember' })]
+  const { m, client } = await setup({ apps, openApps: { a: true }, storageCap: false })
+  assert.strictEqual(client.ops('open').length, 1)
+  await send(m, client, T.setTitleBar, { entryId: 'a', titleBar: 'autoHide' })
+  assert.ok(client.stateCalls.every(([, , opts]) => opts.storage === 'device'), 'storage is sent; the host ignores it')
+  assert.deepStrictEqual(client.stateValues.titleBars, { a: 'autoHide' })
 })

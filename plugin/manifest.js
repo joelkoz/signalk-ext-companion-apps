@@ -30,7 +30,7 @@ function buildManifest(entries, version) {
     version,
     apiVersion: '1',
     requires: ['windows', 'panels.iframe', 'buttons', 'background.iframe', 'events.publish'],
-    optional: ['panels.state'],
+    optional: ['panels.state', 'state.storage'],
     buttons: [
       {
         id: 'companion-apps',
