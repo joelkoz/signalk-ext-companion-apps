@@ -754,6 +754,12 @@ test('a failed copy still starts with the user values and retries next start', a
   await m.start()
   assert.strictEqual(client.ops('open').length, 1)
   assert.strictEqual(client.stateValues.openApps, undefined)
+
+  client.failSet = false
+  client.stateCalls.length = 0
+  await createManager({ client, api: fakeApi({ apps }), setTimer: () => {} }).start()
+  assert.ok(client.stateCalls.some(([op, , opts]) => op === 'get' && opts.storage === 'user'), 'the copy is tried again')
+  assert.deepStrictEqual(client.stateValues.openApps, { a: true })
 })
 
 test('a host without state.storage keeps one store and copies nothing', async () => {

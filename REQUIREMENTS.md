@@ -392,8 +392,9 @@ gets to a kiosk view.
 
 - **Per device, not per boat.** A helm tablet wants bare windows; the laptop
   at the chart table wants title bars to drag. The choice lives in
-  extension-scope state, device store (§2.3), as `titleBars` (`{ [entryId]: 'autoHide' }`; absent
-  means `fixed`), next to `openApps`, never in the server list. Changing it
+  extension-scope state, device store (§2.3), as `titleBars`
+  (`{ [entryId]: 'autoHide' }`; absent means `fixed`), next to `openApps`,
+  never in the server list. Changing it
   needs no edit rights, like opening and closing apps. An embedded
   chartplotter (§4.2) applies it and writes it too: unlike `openApps`, it is
   only ever written by an explicit user action.
