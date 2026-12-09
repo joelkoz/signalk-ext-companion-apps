@@ -215,27 +215,31 @@ export function createManager({ client, api, hostName = null, embedded = false, 
   }
 
   // Read this device's state. With Freeboard-SK 3.5.0 these keys went to the
-  // user's store, one shared copy for all the user's devices. The first device
-  // to start with this version takes that copy for its own and clears it from
-  // the user's store (null), so the move happens once: the user's other and
-  // future devices start without it instead of inheriting it for good. A key
-  // the device already holds, even an empty one, is never replaced.
+  // user's store, one shared copy for all the user's devices. Nothing writes
+  // them there any more, so a value still in the user's store is that
+  // leftover: the device takes each key it does not hold yet, then clears the
+  // leftovers (null). The first device to start with this version keeps the
+  // old choices; the user's other and future devices start without them
+  // instead of inheriting them for good. A key the device already holds, even
+  // an empty one, is never replaced. The clear runs only after the device
+  // write succeeded, and a failed one is retried on the next start.
   async function loadDeviceState() {
     const values = await client.state.get(DEVICE_KEYS, DEVICE_STATE)
-    const missing = DEVICE_KEYS.filter((k) => !(k in values))
-    if (missing.length === 0 || !client.hasCapability('state.storage')) return values
+    if (!client.hasCapability('state.storage')) return values
     try {
-      const old = await client.state.get(missing, USER_STATE)
+      const old = await client.state.get(DEVICE_KEYS, USER_STATE)
+      const left = DEVICE_KEYS.filter((k) => old[k] != null)
+      if (left.length === 0) return values
       const copy = {}
-      for (const k of missing) if (old[k] != null) copy[k] = plainObject(old[k])
-      const keys = Object.keys(copy)
-      if (keys.length === 0) return values
-      Object.assign(values, copy)
-      await client.state.set(copy, DEVICE_STATE)
-      await client.state.set(Object.fromEntries(keys.map((k) => [k, null])), USER_STATE)
+      for (const k of left) if (!(k in values)) copy[k] = plainObject(old[k])
+      if (Object.keys(copy).length > 0) {
+        Object.assign(values, copy)
+        await client.state.set(copy, DEVICE_STATE)
+      }
+      await client.state.set(Object.fromEntries(left.map((k) => [k, null])), USER_STATE)
     } catch {
-      // best effort: a failed device write leaves the user's copy, and the
-      // next start tries again
+      // best effort: whatever is left in the user's store is tried again on
+      // the next start
     }
     return values
   }

@@ -95,6 +95,7 @@ function fakeClient({ openApps = {}, titleBars, userState = {}, storageCap = tru
       async set(v, opts) {
         c.stateCalls.push(['set', Object.keys(v), opts])
         if (c.failSet) throw new Error('state write failed')
+        if (c.failUserSet && opts?.storage === 'user') throw new Error('user state write failed')
         Object.assign(storeOf(opts), v)
       }
     },
@@ -710,7 +711,9 @@ test('openApps and titleBars are read and written in the device store', async ()
   await send(m, client, T.setTitleBar, { entryId: 'b', titleBar: 'autoHide' })
   const sets = client.stateCalls.filter(([op]) => op === 'set').map(([, keys]) => keys)
   assert.deepStrictEqual(sets, [['openApps'], ['titleBars']])
-  for (const [, , opts] of client.stateCalls) {
+  const userCalls = client.stateCalls.filter(([, , opts]) => opts.storage === 'user')
+  assert.deepStrictEqual(userCalls.map(([op]) => op), ['get'], 'only the startup look for leftovers')
+  for (const [, , opts] of client.stateCalls.filter(([, , o]) => o.storage !== 'user')) {
     assert.deepStrictEqual(opts, { scope: 'extension', storage: 'device' })
   }
   assert.deepStrictEqual(client.stateValues.openApps, { a: true })
@@ -729,12 +732,11 @@ test('the first device to start moves the user-store values to itself', async ()
   assert.deepStrictEqual(client.stateValues.titleBars, { b: 'autoHide' })
   assert.deepStrictEqual(client.userValues, { openApps: null, titleBars: null }, 'the user copy is cleared')
 
-  // The next start finds the device's own values and reads nothing else.
-  client.userValues.openApps = { a: true }
+  // A next start has nothing left to move and writes nothing.
   client.stateCalls.length = 0
   const again = createManager({ client, api: fakeApi({ apps }), setTimer: () => {} })
   await again.start()
-  assert.ok(client.stateCalls.every(([, , opts]) => opts.storage === 'device'))
+  assert.ok(!client.stateCalls.some(([op]) => op === 'set'))
 })
 
 test('a device starting after the move inherits nothing', async () => {
@@ -751,9 +753,25 @@ test('a key the device already holds is never replaced from the user store', asy
   const { client } = await setup({ apps, openApps: {}, userState: { openApps: { a: true }, titleBars: { a: 'autoHide' } } })
   assert.deepStrictEqual(client.ops('open'), [], 'device openApps {} wins over the user store')
   assert.deepStrictEqual(client.stateValues.titleBars, { a: 'autoHide' }, 'only the missing key is copied')
-  assert.deepStrictEqual(client.userValues, { openApps: { a: true }, titleBars: null }, 'only the copied key is cleared')
-  const userReads = client.stateCalls.filter(([op, , opts]) => op === 'get' && opts.storage === 'user')
-  assert.deepStrictEqual(userReads.map(([, keys]) => keys), [['titleBars']])
+  assert.deepStrictEqual(client.userValues, { openApps: null, titleBars: null }, 'every leftover is cleared')
+  const deviceSets = client.stateCalls.filter(([op, , opts]) => op === 'set' && opts.storage === 'device')
+  assert.deepStrictEqual(deviceSets.map(([, keys]) => keys), [['titleBars']])
+})
+
+test('a failed clear of the user store is retried on the next start', async () => {
+  const apps = [entry('a', { startup: 'remember' })]
+  const client = fakeClient({ openApps: null, userState: { openApps: { a: true } } })
+  client.failUserSet = true
+  await createManager({ client, api: fakeApi({ apps }), setTimer: () => {} }).start()
+  assert.deepStrictEqual(client.stateValues.openApps, { a: true }, 'the device has its copy')
+  assert.deepStrictEqual(client.userValues, { openApps: { a: true } }, 'the clear failed')
+
+  client.failUserSet = false
+  client.stateCalls.length = 0
+  await createManager({ client, api: fakeApi({ apps }), setTimer: () => {} }).start()
+  assert.deepStrictEqual(client.userValues, { openApps: null }, 'the next start clears it')
+  const deviceSets = client.stateCalls.filter(([op, , opts]) => op === 'set' && opts.storage === 'device')
+  assert.deepStrictEqual(deviceSets, [], 'the device copy is not replaced')
 })
 
 test('a failed copy still starts with the user values and retries next start', async () => {
