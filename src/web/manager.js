@@ -214,12 +214,12 @@ export function createManager({ client, api, hostName = null, embedded = false, 
     return true
   }
 
-  // Read this device's state. Freeboard-SK 3.5.0 kept these keys in the
-  // user's store, where they followed the user to every device; the first
-  // read on a device that has none of its own copies them across once, so an
-  // upgrade keeps the user's choices. A key the device already holds, even an
-  // empty one, is never replaced. The user's copy is left as it is: another
-  // device may not have copied it yet.
+  // Read this device's state. With Freeboard-SK 3.5.0 these keys went to the
+  // user's store, one shared copy for all the user's devices. The first device
+  // to start with this version takes that copy for its own and clears it from
+  // the user's store (null), so the move happens once: the user's other and
+  // future devices start without it instead of inheriting it for good. A key
+  // the device already holds, even an empty one, is never replaced.
   async function loadDeviceState() {
     const values = await client.state.get(DEVICE_KEYS, DEVICE_STATE)
     const missing = DEVICE_KEYS.filter((k) => !(k in values))
@@ -227,12 +227,15 @@ export function createManager({ client, api, hostName = null, embedded = false, 
     try {
       const old = await client.state.get(missing, USER_STATE)
       const copy = {}
-      for (const k of missing) if (k in old) copy[k] = plainObject(old[k])
-      if (Object.keys(copy).length === 0) return values
+      for (const k of missing) if (old[k] != null) copy[k] = plainObject(old[k])
+      const keys = Object.keys(copy)
+      if (keys.length === 0) return values
       Object.assign(values, copy)
       await client.state.set(copy, DEVICE_STATE)
+      await client.state.set(Object.fromEntries(keys.map((k) => [k, null])), USER_STATE)
     } catch {
-      // best effort: the next start tries again
+      // best effort: a failed device write leaves the user's copy, and the
+      // next start tries again
     }
     return values
   }

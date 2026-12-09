@@ -718,7 +718,7 @@ test('openApps and titleBars are read and written in the device store', async ()
   assert.deepStrictEqual(client.userValues, {}, 'nothing reaches the user store')
 })
 
-test('first start on a device copies the user-store values once', async () => {
+test('the first device to start moves the user-store values to itself', async () => {
   const userState = { openApps: { b: true }, titleBars: { b: 'autoHide' } }
   const apps = [entry('a', { startup: 'remember' }), entry('b', { startup: 'remember' })]
   const { client } = await setup({ apps, openApps: null, userState })
@@ -727,7 +727,7 @@ test('first start on a device copies the user-store values once', async () => {
   assert.strictEqual(opened[0].titleBar, 'autoHide')
   assert.deepStrictEqual(client.stateValues.openApps, { b: true })
   assert.deepStrictEqual(client.stateValues.titleBars, { b: 'autoHide' })
-  assert.deepStrictEqual(client.userValues, userState, 'the user store is left as it was')
+  assert.deepStrictEqual(client.userValues, { openApps: null, titleBars: null }, 'the user copy is cleared')
 
   // The next start finds the device's own values and reads nothing else.
   client.userValues.openApps = { a: true }
@@ -737,11 +737,21 @@ test('first start on a device copies the user-store values once', async () => {
   assert.ok(client.stateCalls.every(([, , opts]) => opts.storage === 'device'))
 })
 
+test('a device starting after the move inherits nothing', async () => {
+  const apps = [entry('a', { startup: 'remember' })]
+  const { client } = await setup({ apps, openApps: null, userState: { openApps: null, titleBars: null } })
+  assert.deepStrictEqual(client.ops('open'), [])
+  assert.strictEqual(client.lastSnapshot().status.a.titleBar ?? 'fixed', 'fixed')
+  assert.ok(!client.stateCalls.some(([op]) => op === 'set'), 'nothing is copied or cleared')
+  assert.deepStrictEqual(client.stateValues, {})
+})
+
 test('a key the device already holds is never replaced from the user store', async () => {
   const apps = [entry('a', { startup: 'remember' })]
   const { client } = await setup({ apps, openApps: {}, userState: { openApps: { a: true }, titleBars: { a: 'autoHide' } } })
   assert.deepStrictEqual(client.ops('open'), [], 'device openApps {} wins over the user store')
   assert.deepStrictEqual(client.stateValues.titleBars, { a: 'autoHide' }, 'only the missing key is copied')
+  assert.deepStrictEqual(client.userValues, { openApps: { a: true }, titleBars: null }, 'only the copied key is cleared')
   const userReads = client.stateCalls.filter(([op, , opts]) => op === 'get' && opts.storage === 'user')
   assert.deepStrictEqual(userReads.map(([, keys]) => keys), [['titleBars']])
 })
@@ -754,12 +764,14 @@ test('a failed copy still starts with the user values and retries next start', a
   await m.start()
   assert.strictEqual(client.ops('open').length, 1)
   assert.strictEqual(client.stateValues.openApps, undefined)
+  assert.deepStrictEqual(client.userValues, { openApps: { a: true } }, 'the user copy stays until the device has it')
 
   client.failSet = false
   client.stateCalls.length = 0
   await createManager({ client, api: fakeApi({ apps }), setTimer: () => {} }).start()
   assert.ok(client.stateCalls.some(([op, , opts]) => op === 'get' && opts.storage === 'user'), 'the copy is tried again')
   assert.deepStrictEqual(client.stateValues.openApps, { a: true })
+  assert.deepStrictEqual(client.userValues, { openApps: null })
 })
 
 test('a host without state.storage keeps one store and copies nothing', async () => {

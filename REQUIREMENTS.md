@@ -132,10 +132,15 @@ The plugin lists the capability as **optional**:
 
 - with it, the values stay on the device. Freeboard-SK 3.5.0 has the
   capability, but this plugin did not yet ask for the device store, so the
-  values went to the user's store. On a device whose store lacks `openApps` or
-  `titleBars`, startup copies that key once from the user's store into the
-  device store. A key the device already has, even `{}`, is never replaced,
-  and the user's copy is left in place for the user's other devices;
+  values went to the user's store as one copy shared by all the user's
+  devices. On a device whose store lacks `openApps` or `titleBars`, startup
+  **moves** that key from the user's store: it writes the value to the device
+  store, then sets the user's key to `null`. The first device to start with
+  this version keeps the old choices; the user's other devices, and any later
+  one, start without them instead of inheriting one device's choices for
+  good. A `null` or absent user key is not copied. A key the device already
+  has, even `{}`, is never replaced. If the device write fails, the user's
+  copy stays and the next start tries again;
 - without it, the host ignores `storage` and keeps the values in its only
   store, which in Freeboard-SK before 3.5 was per device. Nothing is copied.
 
@@ -849,10 +854,12 @@ Window entries are not in the cycle: they are not shown in the side panel.
     the error; deleted entries' choices dropped; an embedded chartplotter
     applies and stores it;
   - device storage (§2.3): every `state.*` call names `storage: 'device'`;
-    a device without `openApps` / `titleBars` copies the missing keys once
-    from the user store and applies them at startup, leaving the user store
-    as it was; a key the device holds (even `{}`) is never replaced; a
-    failed copy still applies the values and tries again next start;
+    a device without `openApps` / `titleBars` moves the missing keys from
+    the user store (device write, then the user key set to `null`) and
+    applies them at startup; a device starting after that copies nothing; a
+    key the device holds (even `{}`) is never replaced and its user key is
+    left alone; a failed device write still applies the values, keeps the
+    user copy and tries again next start;
     without `state.storage` nothing is read from or copied to another store;
   - showing a hidden window reopens it only on `windows.unknownId`;
   - `hello` is answered only after startup has loaded the list;
