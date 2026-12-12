@@ -8,7 +8,8 @@
 import { connectExtension } from 'signalk-plotterext-bus/extension'
 import validate from '../../plugin/validate.js'
 import SVG from 'icons:svg'
-import { BUTTON_ICONS, RETIRED_ICONS } from './icon-list.js'
+import { BUTTON_ICON_GROUPS, BUTTON_ICONS, RETIRED_ICONS } from './icon-list.js'
+import { filterIconGroups, gridStep } from './icon-picker.js'
 import { createFrames } from './frames.js'
 import { panelAppIds, stepApp } from './nav.js'
 import { T, PANEL_TOPICS, SCOPE, VERSION, randomId, isV1 } from './protocol.js'
@@ -500,15 +501,47 @@ function field(label, ...content) {
   return h('div', { class: 'field' }, h('div', { class: 'field-label' }, label), ...content)
 }
 
-/** The toolbar-button icon picker: a drop-down list of icons with their names. */
+/**
+ * The toolbar-button icon picker (§8 item 7): a button showing the chosen
+ * icon, opening a pop-up with a search box, *None*, and the curated icons as a
+ * grid under their group headings. The pop-up's foot names the icon under the
+ * pointer or focus.
+ */
 function iconPicker() {
   const current = form.icon
-  const optionContent = (name) =>
-    name
-      ? [icon(name), h('span', { class: 'opt-label' }, ICON_LABELS.get(name) ?? name)]
-      : [icon('block'), h('span', { class: 'opt-label' }, 'None')]
+  const labelOf = (name) => (name ? (ICON_LABELS.get(name) ?? name) : 'None')
   const wrap = h('div', { class: 'icon-picker' })
-  const list = h('ul', { class: 'icon-options', role: 'listbox', hidden: true, tabindex: '-1' })
+  const search = h('input', {
+    type: 'search',
+    class: 'icon-search',
+    placeholder: 'Search icons',
+    'aria-label': 'Search icons',
+    autocomplete: 'off',
+    spellcheck: 'false',
+    oninput: () => renderOptions(),
+    onkeydown: (ev) => {
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault()
+        const opts = options()
+        ;(opts.find((o) => o.dataset.icon === current) ?? opts[0])?.focus()
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault()
+        // The first match; *None* only counts when there is no search.
+        const first = options().find((o) => o.dataset.icon || !search.value.trim())
+        if (first) pick(first.dataset.icon)
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault()
+        if (search.value) {
+          search.value = ''
+          renderOptions()
+        } else close()
+      }
+    }
+  })
+  const body = h('div', { class: 'icon-body', role: 'listbox', 'aria-label': 'Toolbar button icon', tabindex: '-1' })
+  const caption = h('div', { class: 'icon-caption', 'aria-hidden': 'true' })
+  // tabindex lets a click on a heading or gap keep focus inside the pop-up.
+  const popup = h('div', { class: 'icon-popup', hidden: true, tabindex: '-1' }, search, body, caption)
   const trigger = h(
     'button',
     {
@@ -517,59 +550,101 @@ function iconPicker() {
       'aria-haspopup': 'listbox',
       'aria-expanded': 'false',
       disabled: form.busy,
-      onclick: () => setOpen(list.hidden)
+      onclick: () => (popup.hidden ? open() : close())
     },
-    ...optionContent(current),
+    icon(current || 'block'),
+    h('span', { class: 'opt-label' }, labelOf(current)),
     icon('arrow_drop_down', 'icon caret')
   )
-  const setOpen = (open) => {
-    list.hidden = !open
-    trigger.setAttribute('aria-expanded', String(open))
-    if (!open) return
-    // Open upward when the panel has no room below the trigger.
-    const box = launcher.getBoundingClientRect()
-    const t = trigger.getBoundingClientRect()
-    list.classList.toggle('up', box.bottom - t.bottom < Math.min(280, list.scrollHeight) && t.top - box.top > box.bottom - t.bottom)
-    ;(list.querySelector('[aria-selected="true"]') ?? list.firstChild)?.focus({ preventScroll: true })
+  const options = () => [...body.querySelectorAll('.icon-opt')]
+  const showCaption = (name) => {
+    caption.textContent = name === undefined ? (current ? labelOf(current) : '') : labelOf(name)
   }
   const pick = (name) => {
     form.icon = name
     renderForm()
     document.querySelector('.icon-trigger')?.focus()
   }
-  for (const name of ['', ...BUTTON_ICONS.map(([n]) => n)]) {
-    const li = h(
-      'li',
+  const close = () => {
+    popup.hidden = true
+    trigger.setAttribute('aria-expanded', 'false')
+    trigger.focus()
+  }
+  const option = (name, cls) =>
+    h(
+      'div',
       {
         role: 'option',
-        class: 'icon-option',
+        class: `icon-opt ${cls}`,
         tabindex: '-1',
+        title: labelOf(name),
+        'aria-label': labelOf(name),
         'aria-selected': String(name === current),
+        'data-icon': name,
         onclick: () => pick(name),
+        onpointerenter: () => showCaption(name),
+        onfocus: () => showCaption(name),
         onkeydown: (ev) => {
           if (ev.key === 'Enter' || ev.key === ' ') {
             ev.preventDefault()
             pick(name)
-          } else if (ev.key === 'ArrowDown') {
-            ev.preventDefault()
-            li.nextSibling?.focus()
-          } else if (ev.key === 'ArrowUp') {
-            ev.preventDefault()
-            li.previousSibling?.focus()
           } else if (ev.key === 'Escape') {
-            setOpen(false)
-            trigger.focus()
+            ev.preventDefault()
+            close()
+          } else if (ev.key === 'ArrowUp' && ev.currentTarget === options()[0]) {
+            ev.preventDefault()
+            search.focus()
+          } else if (/^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(ev.key)) {
+            ev.preventDefault()
+            const opts = options()
+            const rects = opts.map((o) => o.getBoundingClientRect())
+            const next = opts[gridStep(rects, opts.indexOf(ev.currentTarget), ev.key)]
+            next?.focus()
+            next?.scrollIntoView({ block: 'nearest' })
+          } else if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+            search.focus() // typing on the grid goes to the search box
           }
         }
       },
-      ...optionContent(name)
+      name ? icon(name) : [icon('block'), h('span', { class: 'opt-label' }, 'None')]
     )
-    list.append(li)
+  function renderOptions() {
+    body.textContent = ''
+    const groups = filterIconGroups(BUTTON_ICON_GROUPS, search.value)
+    if (!search.value.trim()) body.append(option('', 'icon-none'))
+    for (const [group, icons] of groups) {
+      body.append(
+        h('div', { class: 'icon-group-label', 'aria-hidden': 'true' }, group),
+        h('div', { class: 'icon-grid', role: 'group', 'aria-label': group }, ...icons.map(([name]) => option(name, 'icon-cell')))
+      )
+    }
+    if (!groups.length) body.append(h('div', { class: 'icon-empty' }, 'No icons match.'))
+    showCaption()
   }
+  const open = () => {
+    search.value = ''
+    renderOptions()
+    popup.hidden = false
+    trigger.setAttribute('aria-expanded', 'true')
+    // Open upward when the panel has no room below the trigger.
+    const box = launcher.getBoundingClientRect()
+    const t = trigger.getBoundingClientRect()
+    const below = box.bottom - t.bottom
+    popup.classList.toggle('up', below < Math.min(360, popup.scrollHeight) && t.top - box.top > below)
+    const selected = options().find((o) => o.dataset.icon === current)
+    selected?.scrollIntoView({ block: 'nearest' })
+    // A touch screen gets no on-screen keyboard until the search box is tapped.
+    if (window.matchMedia?.('(pointer: fine)').matches) search.focus({ preventScroll: true })
+    else (selected ?? options()[0])?.focus({ preventScroll: true })
+  }
+  body.addEventListener('pointerleave', () => showCaption())
   wrap.addEventListener('focusout', (ev) => {
-    if (!wrap.contains(ev.relatedTarget)) setOpen(false)
+    if (!popup.hidden && !wrap.contains(ev.relatedTarget)) {
+      popup.hidden = true
+      trigger.setAttribute('aria-expanded', 'false')
+    }
   })
-  wrap.append(trigger, list)
+  wrap.append(trigger, popup)
   return wrap
 }
 
