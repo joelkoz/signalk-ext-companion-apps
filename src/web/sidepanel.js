@@ -646,7 +646,11 @@ function iconPicker() {
     if (window.matchMedia?.('(pointer: fine)').matches) search.focus({ preventScroll: true })
     else (selected ?? options()[0])?.focus({ preventScroll: true })
   }
-  body.addEventListener('pointerleave', () => showCaption())
+  // Back to the focused icon's label, else the chosen one's.
+  body.addEventListener('pointerleave', () => {
+    const el = document.activeElement
+    showCaption(body.contains(el) && el.classList.contains('icon-opt') ? el.dataset.icon : undefined)
+  })
   wrap.addEventListener('focusout', (ev) => {
     if (!popup.hidden && !wrap.contains(ev.relatedTarget)) {
       popup.hidden = true
