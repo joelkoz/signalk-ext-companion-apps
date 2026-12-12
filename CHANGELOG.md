@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-11
+
+### Added
+- Many more toolbar button icons: 270 instead of 22, grouped (Navigation,
+  Weather, Power, Tanks & systems, Safety & alerts and more). Every one draws
+  on the Freeboard-SK toolbar (#6).
+
+### Changed
+- The toolbar button icon picker is now an icon grid with a search box. Type a
+  word such as "fuel", "wind" or "anchor" to narrow it down (#6).
+
 ## [1.1.2] - 2026-12-09
 
 ### Fixed
