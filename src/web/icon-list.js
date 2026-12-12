@@ -358,8 +358,6 @@ export const UI_ICONS = [
   'block',
   'chevron_left',
   'chevron_right',
-  'close',
-  'search',
   'settings',
   'web_asset',
   'web_asset_off'

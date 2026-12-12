@@ -526,8 +526,9 @@ function iconPicker() {
         ;(opts.find((o) => o.dataset.icon === current) ?? opts[0])?.focus()
       } else if (ev.key === 'Enter') {
         ev.preventDefault()
-        // The first match; *None* only counts when there is no search.
-        const first = options().find((o) => o.dataset.icon || !search.value.trim())
+        // The first match; with no search, keep the chosen icon.
+        if (!search.value.trim()) return close()
+        const first = options()[0]
         if (first) pick(first.dataset.icon)
       } else if (ev.key === 'Escape') {
         ev.preventDefault()
@@ -538,16 +539,24 @@ function iconPicker() {
       }
     }
   })
-  const body = h('div', { class: 'icon-body', role: 'listbox', 'aria-label': 'Toolbar button icon', tabindex: '-1' })
+  const body = h('div', { class: 'icon-body', role: 'listbox', 'aria-label': 'Icons', tabindex: '-1' })
+  const empty = h('div', { class: 'icon-empty', role: 'status', hidden: true }, 'No icons match.')
   const caption = h('div', { class: 'icon-caption', 'aria-hidden': 'true' })
   // tabindex lets a click on a heading or gap keep focus inside the pop-up.
-  const popup = h('div', { class: 'icon-popup', hidden: true, tabindex: '-1' }, search, body, caption)
+  const popup = h(
+    'div',
+    { class: 'icon-popup', role: 'dialog', 'aria-label': 'Choose a toolbar button icon', hidden: true, tabindex: '-1' },
+    search,
+    body,
+    empty,
+    caption
+  )
   const trigger = h(
     'button',
     {
       type: 'button',
       class: 'icon-trigger',
-      'aria-haspopup': 'listbox',
+      'aria-haspopup': 'dialog',
       'aria-expanded': 'false',
       disabled: form.busy,
       onclick: () => (popup.hidden ? open() : close())
@@ -591,16 +600,16 @@ function iconPicker() {
           } else if (ev.key === 'Escape') {
             ev.preventDefault()
             close()
-          } else if (ev.key === 'ArrowUp' && ev.currentTarget === options()[0]) {
-            ev.preventDefault()
-            search.focus()
           } else if (/^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(ev.key)) {
             ev.preventDefault()
             const opts = options()
             const rects = opts.map((o) => o.getBoundingClientRect())
-            const next = opts[gridStep(rects, opts.indexOf(ev.currentTarget), ev.key)]
-            next?.focus()
-            next?.scrollIntoView({ block: 'nearest' })
+            const here = opts.indexOf(ev.currentTarget)
+            const to = gridStep(rects, here, ev.key)
+            // Up from the first row returns to the search box.
+            if (ev.key === 'ArrowUp' && to === here) return search.focus()
+            opts[to].focus()
+            opts[to].scrollIntoView({ block: 'nearest' })
           } else if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
             search.focus() // typing on the grid goes to the search box
           }
@@ -618,7 +627,7 @@ function iconPicker() {
         h('div', { class: 'icon-grid', role: 'group', 'aria-label': group }, ...icons.map(([name]) => option(name, 'icon-cell')))
       )
     }
-    if (!groups.length) body.append(h('div', { class: 'icon-empty' }, 'No icons match.'))
+    empty.hidden = groups.length > 0
     showCaption()
   }
   const open = () => {

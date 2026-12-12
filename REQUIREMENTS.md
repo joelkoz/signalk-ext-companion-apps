@@ -654,14 +654,17 @@ launcher. The main toolbar button shows it
      - **Keyboard**: on a fine pointer the search box takes focus when the
        pop-up opens; on a touch screen the chosen icon does, so no
        on-screen keyboard appears until the box is tapped. In the search
-       box, Down moves into the grid, Enter picks the first match, Escape
-       clears the search, then closes. In the grid the arrow keys move by
+       box, Down moves into the grid, Enter picks the first match (with no
+       search it closes and keeps the chosen icon), Escape clears the
+       search, then closes. In the grid the arrow keys move by
        position (Up and Down to the nearest row, closest column), Home and
        End go to the ends, Enter or Space picks, Escape closes, Up from the
-       first option returns to the search box, and typing a character goes
-       to the search box.
-     - The pop-up opens upward when the panel has no room below, and closes
-       when focus leaves it.
+       first row returns to the search box, and typing a character goes to
+       the search box.
+     - The pop-up is a `dialog` (the trigger has `aria-haspopup="dialog"`)
+       holding the search box, a `listbox` of the options with a `group` per
+       heading, and a `status` line for "No icons match.". It opens upward
+       when the panel has no room below, and closes when focus leaves it.
      - The main button's icon, `web`, is not offered; an icon dropped from
        the list (`RETIRED_ICONS`) stays bundled and named, so entries saved
        with it keep drawing it.

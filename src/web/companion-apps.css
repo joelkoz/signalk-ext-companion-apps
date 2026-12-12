@@ -521,8 +521,11 @@ body.night .icon-opt[aria-selected='true'] {
 }
 .icon-empty {
   color: var(--muted);
-  padding: 12px 0;
+  padding: 12px 8px;
   text-align: center;
+}
+.icon-empty[hidden] {
+  display: none;
 }
 .icon-caption {
   min-height: 1.4em;
