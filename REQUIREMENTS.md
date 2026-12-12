@@ -636,21 +636,52 @@ launcher. The main toolbar button shows it
      **Save** the launcher sends `setTitleBar` (with the reply's `entryId`
      for a new entry) when it differs from the snapshot. A failure shows on
      the list.
-  7. **Toolbar button**: a drop-down list (like Freeboard-SK's note icon
-     picker) of *None* and a curated list of Material icons, each shown as
-     the icon and a short name (Speed, Dashboard, Waves, Sailing, Boat,
-     Anchor, Compass, Map, Radar, Satellite, Wind, Weather, Temperature,
-     Water, Fuel, Battery, Power, Solar, Camera, Sensors, Controls, Apps;
-     `src/web/icon-list.js`). The main button's icon, `web`, is not offered; an icon dropped from
-     the list (`RETIRED_ICONS`) stays bundled and named, so entries saved with
-     it keep drawing it. It opens upward when the panel has no
-     room below. Every name must exist in the hosts' toolbar icon font:
-     Freeboard-SK bundles an older Material Icons font without newer names
-     such as `gas_meter` or `solar_power`. The launcher draws the icons from
-     SVGs inlined at build time, so it needs no icon font. A note says the
-     button appears after the chartplotter is reloaded. Symbols from the
-     Signal K symbols resource are a possible later addition, once the
-     Plotter Extensions API defines the button's reserved `symbol` field.
+  7. **Toolbar button**: a button showing the chosen icon and its name (or
+     *None*) opens a pop-up picker. At its top is a **search box**; below it
+     *None*, then the curated Material icons (about 270, `BUTTON_ICON_GROUPS`
+     in `src/web/icon-list.js`) as a **grid of icons under group headings**
+     (Navigation, Boating & outdoors, Instruments & data, Weather, Power,
+     Tanks & systems, Safety & alerts, Camera & media, Network & devices,
+     Living aboard, General). Each icon has a short label and may have extra
+     search words; the foot of the pop-up shows the label of the icon under
+     the pointer or keyboard focus (else the chosen one's), and each cell
+     carries it as its `title` and accessible name.
+     - **Search**: every whitespace-separated term must occur in the icon's
+       group, label, name (underscores as spaces) or extra words,
+       case-insensitively; empty groups are hidden, *None* only shows with
+       no search, and "No icons match." shows when nothing does
+       (`icon-picker.js`, pure).
+     - **Keyboard**: on a fine pointer the search box takes focus when the
+       pop-up opens; on a touch screen the chosen icon does, so no
+       on-screen keyboard appears until the box is tapped. In the search
+       box, Down moves into the grid, Enter picks the first match (with no
+       search it closes and keeps the chosen icon), Escape clears the
+       search, then closes. In the grid the arrow keys move by
+       position (Up and Down to the nearest row, closest column), Home and
+       End go to the ends, Enter or Space picks, Escape closes, Up from the
+       first row returns to the search box, and typing a character goes to
+       the search box.
+     - The pop-up is a `dialog` (the trigger has `aria-haspopup="dialog"`)
+       holding the search box, a `listbox` of the options with a `group` per
+       heading, and a `status` line for "No icons match.". It opens upward
+       when the panel has no room below, and closes when focus leaves it.
+     - The main button's icon, `web`, is not offered; an icon dropped from
+       the list (`RETIRED_ICONS`) stays bundled and named, so entries saved
+       with it keep drawing it.
+     - **Every offered name must exist in the hosts' toolbar icon font.**
+       Freeboard-SK bundles an older Material Icons font (2,088 names)
+       without newer names such as `gas_meter`, `solar_power` or
+       `thunderstorm`, and draws a missing name as text. Its names are
+       checked in as `test/fixtures/freeboard-material-icons.txt`, extracted
+       from the font's GSUB ligature table with
+       `scripts/font-ligatures.py`; a unit test fails on any offered name
+       not in it, or without an SVG in `@material-design-icons/svg/filled`.
+     - The launcher draws the icons from SVGs inlined at build time, so it
+       needs no icon font.
+     - A note says the button appears after the chartplotter is reloaded.
+       Symbols from the Signal K symbols resource are a possible later
+       addition, once the Plotter Extensions API defines the button's
+       reserved `symbol` field.
   8. **Save**, **Cancel**, and for an existing entry **Delete** (with an
      inline confirmation: the sandbox has no `confirm()` dialog).
 - The launcher never stores window or side-panel state; it renders the latest
@@ -884,6 +915,14 @@ Window entries are not in the cycle: they are not shown in the side panel.
   one `reply`; a `snapshot` follows every change; a `v` other than 1 is
   ignored; ids come from `getRandomValues`.
 - **Viewer**: uses `params.url`; invalid URLs never reach `src`.
+- **Toolbar icons** (`icon-list.js`): every offered and retired name is in
+  Freeboard-SK's font name list and has a bundled SVG, as has every launcher
+  icon; names pass the entry's `icon` rule; no name or label appears twice;
+  `web` and retired icons are not offered; groups are non-empty.
+- **Icon picker** (`icon-picker.js`, pure): search matches group, label,
+  name and extra words, case-insensitively, needs every term and drops empty
+  groups; grid keys move left/right in order (clamped), up/down to the
+  nearest row and closest column, Home/End to the ends.
 
 ### 13.2 End-to-end (manual, against a test Signal K server)
 
@@ -955,9 +994,12 @@ Side panel and buttons (the #883 replacement):
     again; a *Hide* app keeps running throughout.
 19. Without it: closing the drawer leaves the *Unload* app running until
     another side-panel app or the launcher is shown.
-20. Every icon in the curated list renders on the Freeboard toolbar.
-    (Check each name against the host page's `material-icons` font: an
-    unknown name renders as text, many times wider than an icon.)
+20. The icon picker: searching narrows the grid (e.g. "fuel", "wind",
+    "life"), the keyboard moves through it, and picking an icon and saving
+    gives a toolbar button that draws as an icon after a reload (the unit
+    test checks every name against Freeboard-SK's font; spot-check a few
+    from different groups). On a tablet, opening the picker shows no
+    on-screen keyboard.
 
 General:
 

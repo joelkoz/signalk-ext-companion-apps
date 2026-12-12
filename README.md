@@ -40,7 +40,9 @@ plotter extensions with floating windows, such as Freeboard-SK 3.3.0 or later.
 - **Title bar** (windows only): *Always shown*, or *Hide when idle* for a
   cleaner, kiosk-like window (see below).
 - **Toolbar button**: pick an icon to give the app its own toolbar button.
-  The button appears after you reload the chartplotter.
+  The icons are grouped (Navigation, Weather, Power and so on), and you can
+  search them by name, such as "fuel" or "wind". The button appears after you
+  reload the chartplotter.
 
 ## Using it
 

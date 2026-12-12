@@ -391,6 +391,7 @@ body.night .link-btn {
 
 input[type='text'],
 input[type='url'],
+input[type='search'],
 select {
   font: inherit;
   color: var(--fg);
@@ -424,7 +425,7 @@ select:disabled {
   word-break: break-all;
 }
 
-/* ---- icon picker (drop-down list) ---- */
+/* ---- icon picker (pop-up grid with search) ---- */
 
 .icon-picker {
   position: relative;
@@ -443,42 +444,93 @@ select:disabled {
 .icon-trigger .caret {
   color: var(--muted);
 }
-.icon-options {
+.icon-popup {
   position: absolute;
   z-index: 5;
   left: 0;
   right: 0;
   top: calc(100% + 2px);
-  max-height: 280px;
-  overflow: auto;
-  margin: 0;
-  padding: 4px 0;
-  list-style: none;
+  max-height: 360px;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 6px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  outline: none;
 }
-.icon-options.up {
+.icon-popup[hidden] {
+  display: none;
+}
+.icon-popup.up {
   top: auto;
   bottom: calc(100% + 2px);
 }
-.icon-option {
+.icon-popup .icon-search {
+  margin: 8px 8px 4px;
+  width: auto;
+}
+.icon-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 0 8px 4px;
+  outline: none;
+}
+.icon-group-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 8px 0 2px;
+}
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 2px;
+}
+.icon-opt {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
   cursor: pointer;
   outline: none;
 }
-.icon-option:hover,
-.icon-option:focus {
+.icon-cell {
+  height: 40px;
+}
+.icon-none {
+  justify-content: flex-start;
+  padding: 6px 8px;
+  margin-top: 2px;
+}
+.icon-opt:hover,
+.icon-opt:focus {
   background: var(--row-hover);
 }
-.icon-option[aria-selected='true'] {
+.icon-opt:focus-visible {
+  border-color: var(--accent);
+}
+.icon-opt[aria-selected='true'] {
   color: var(--accent);
+  border-color: var(--accent);
   font-weight: 500;
 }
-body.night .icon-option[aria-selected='true'] {
+body.night .icon-opt[aria-selected='true'] {
   color: var(--fg);
+}
+.icon-empty {
+  color: var(--muted);
+  padding: 12px 8px;
+  text-align: center;
+}
+.icon-empty[hidden] {
+  display: none;
+}
+.icon-caption {
+  min-height: 1.4em;
+  padding: 4px 8px 6px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
 }

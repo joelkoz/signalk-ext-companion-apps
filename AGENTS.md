@@ -52,16 +52,22 @@ src/web/    Browser source (plain ES modules, built on
               nav.js       side-panel navigation bar stepping, pure
               viewer.js    the page shown in each window
               protocol.js  bus topics, ids
-              icon-list.js curated toolbar icons and the launcher's own icons
+              icon-list.js curated toolbar icons (grouped) and the
+                           launcher's own icons
+              icon-picker.js toolbar icon picker search and grid keys, pure
               companion-apps.css, assets/
 scripts/    build.mjs — esbuild bundles src/web -> public/ and inlines the
             Material icon SVGs (@material-design-icons/svg) the pages use.
+            font-ligatures.py — prints an icon font's ligature names
+            (Python + fontTools); regenerates the Freeboard-SK font list.
 public/     Built web assets. Gitignored, never committed; rebuilt by the
             `prepare` script and whitelisted in package.json `files`.
             Generated — do not hand-edit.
 test/       node --test suites: *.test.js for plugin/ (CommonJS),
             *.test.mjs for src/web (window manager, frames, navigation
-            bar, viewer, ids).
+            bar, viewer, ids, toolbar icons, icon picker).
+            fixtures/freeboard-material-icons.txt: the names in
+            Freeboard-SK's toolbar icon font.
 ```
 
 ## Build / test
@@ -157,8 +163,12 @@ server; the manual test plan is in `REQUIREMENTS.md`.
   serves current assets; there is nothing to commit from it.
 - **Toolbar icons must exist in the hosts' icon font.** Buttons carry a
   Material icon *name*; Freeboard-SK renders it with an older Material Icons
-  font, so a newer name shows as text. Check a new curated icon on the
-  Freeboard toolbar before adding it to `icon-list.js`.
+  font, so a newer name shows as text. `test/icon-list.test.mjs` checks every
+  name in `icon-list.js` against `test/fixtures/freeboard-material-icons.txt`;
+  never add a name to that file by hand to make the test pass. Regenerate it
+  with `scripts/font-ligatures.py` only when Freeboard-SK ships a new font
+  (`font_resources/material/MaterialIcons-Regular.ttf` in its repository),
+  and keep the old names working: an entry may already use one.
 - **An embedded chartplotter opens nothing at startup** (REQUIREMENTS.md
   §4.2). A webapp opened by this extension can embed the chartplotter, which
   loads this extension again with the same per-device state; without the
